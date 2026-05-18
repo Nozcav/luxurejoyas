@@ -126,6 +126,7 @@
   font-family: var(--fuente-titulo);
   font-size: 2.2rem;
   margin-bottom: 20px;
+  text-align: center;
 }
 
 .contacto-form input, .contacto-form select, .contacto-form textarea {

@@ -2,7 +2,8 @@ import os
 from datetime import datetime
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Security
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, Column, ForeignKey, Integer, String, create_engine, delete, func, select, update
@@ -670,6 +671,38 @@ DATABASE_URL = os.environ.get(
 USER_ID = 1
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if "sqlite" in DATABASE_URL else {})
+
+
+def get_current_user_id(token: str, db: Session) -> int:
+    if not token:
+        return USER_ID
+    user = db.scalar(select(UserDB).where(UserDB.token == token))
+    return user.id if user else USER_ID
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+security = HTTPBearer(auto_error=False)
+
+def get_db_with_user(
+    credentials: HTTPAuthorizationCredentials = Security(security),
+    db: Session = Depends(get_db)
+) -> Session:
+    return db
+
+
+def get_current_user_id_header(
+    credentials: HTTPAuthorizationCredentials = Security(security),
+    db: Session = Depends(get_db)
+) -> int:
+    token = credentials.credentials if credentials else ""
+    return get_current_user_id(token, db)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 Base = declarative_base()
 
@@ -967,13 +1000,13 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> AuthRes
 
     return AuthResponse(
         token=user.token,
-        profile=Profile(
-            nombre=user.nombre,
-            email=user.email,
-            telefono=user.telefono,
-            fechaNacimiento=user.fechaNacimiento,
-            genero=user.genero
-        )
+        profile={
+            "nombre": user.nombre,
+            "email": user.email,
+            "telefono": user.telefono,
+            "fechaNacimiento": user.fechaNacimiento,
+            "genero": user.genero,
+        },
     )
 
 @app.post("/auth/login", response_model=AuthResponse)
@@ -989,14 +1022,14 @@ def login(payload: AuthRequest, db: Session = Depends(get_db)) -> AuthResponse:
         db.refresh(user)
 
     return AuthResponse(
-        token=user.token,
-        profile=Profile(
-            nombre=user.nombre,
-            email=user.email,
-            telefono=user.telefono,
-            fechaNacimiento=user.fechaNacimiento,
-            genero=user.genero
-        )
+    token=user.token,
+    profile=Profile(
+        nombre=user.nombre,
+        email=user.email,
+        telefono=user.telefono,
+        fechaNacimiento=user.fechaNacimiento,
+        genero=user.genero
+     )
     )
 
 @app.get("/products", response_model=List[Product])
@@ -1011,77 +1044,77 @@ def get_product(product_id: int, db: Session = Depends(get_db)) -> Product:
     return product
 
 @app.get("/cart", response_model=List[CartItem])
-def get_cart(db: Session = Depends(get_db)) -> List[CartItem]:
-    return db.scalars(select(CartItemDB).where(CartItemDB.user_id == USER_ID).order_by(CartItemDB.id)).all()
+def get_cart(user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[CartItem]:
+    return db.scalars(select(CartItemDB).where(CartItemDB.user_id == user_id).order_by(CartItemDB.id)).all()
 
 @app.post("/cart", response_model=List[CartItem])
-def add_to_cart(item: CartItem, db: Session = Depends(get_db)) -> List[CartItem]:
+def add_to_cart(item: CartItem, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[CartItem]:
     existing = db.scalars(
-        select(CartItemDB).where(CartItemDB.user_id == USER_ID, CartItemDB.id == item.id)
+        select(CartItemDB).where(CartItemDB.user_id == user_id, CartItemDB.id == item.id)
     ).first()
     if existing:
         existing.cantidad += item.cantidad
     else:
-        db.add(CartItemDB(user_id=USER_ID, **item.dict()))
+        db.add(CartItemDB(user_id=user_id, **item.dict()))
     db.commit()
-    return get_cart(db)
+    return get_cart(user_id, db)
 
 @app.patch("/cart/{product_id}", response_model=List[CartItem])
-def update_cart_item(product_id: int, update: CartItemUpdate, db: Session = Depends(get_db)) -> List[CartItem]:
+def update_cart_item(product_id: int, update: CartItemUpdate, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[CartItem]:
     item = db.scalars(
-        select(CartItemDB).where(CartItemDB.user_id == USER_ID, CartItemDB.id == product_id)
+        select(CartItemDB).where(CartItemDB.user_id == user_id, CartItemDB.id == product_id)
     ).first()
     if not item:
         raise HTTPException(status_code=404, detail="Artículo del carrito no encontrado")
     if update.cantidad <= 0:
-        db.execute(delete(CartItemDB).where(CartItemDB.user_id == USER_ID, CartItemDB.id == product_id))
+        db.execute(delete(CartItemDB).where(CartItemDB.user_id == user_id, CartItemDB.id == product_id))
     else:
         item.cantidad = update.cantidad
     db.commit()
-    return get_cart(db)
+    return get_cart(user_id, db)
 
 @app.delete("/cart/{product_id}", response_model=List[CartItem])
-def delete_cart_item(product_id: int, db: Session = Depends(get_db)) -> List[CartItem]:
-    db.execute(delete(CartItemDB).where(CartItemDB.user_id == USER_ID, CartItemDB.id == product_id))
+def delete_cart_item(product_id: int, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[CartItem]:
+    db.execute(delete(CartItemDB).where(CartItemDB.user_id == user_id, CartItemDB.id == product_id))
     db.commit()
-    return get_cart(db)
+    return get_cart(user_id, db)
 
 @app.delete("/cart", response_model=List[CartItem])
-def clear_cart(db: Session = Depends(get_db)) -> List[CartItem]:
-    db.execute(delete(CartItemDB).where(CartItemDB.user_id == USER_ID))
+def clear_cart(user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[CartItem]:
+    db.execute(delete(CartItemDB).where(CartItemDB.user_id == user_id))
     db.commit()
     return []
 
 @app.get("/favorites", response_model=List[FavoriteItem])
-def get_favorites(db: Session = Depends(get_db)) -> List[FavoriteItem]:
-    return db.scalars(select(FavoriteItemDB).where(FavoriteItemDB.user_id == USER_ID).order_by(FavoriteItemDB.id)).all()
+def get_favorites(user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[FavoriteItem]:
+    return db.scalars(select(FavoriteItemDB).where(FavoriteItemDB.user_id == user_id).order_by(FavoriteItemDB.id)).all()
 
 @app.post("/favorites", response_model=List[FavoriteItem])
-def add_favorite(item: FavoriteItem, db: Session = Depends(get_db)) -> List[FavoriteItem]:
+def add_favorite(item: FavoriteItem, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[FavoriteItem]:
     existing = db.scalars(
-        select(FavoriteItemDB).where(FavoriteItemDB.user_id == USER_ID, FavoriteItemDB.id == item.id)
+        select(FavoriteItemDB).where(FavoriteItemDB.user_id == user_id, FavoriteItemDB.id == item.id)
     ).first()
     if not existing:
-        db.add(FavoriteItemDB(user_id=USER_ID, **item.dict()))
+        db.add(FavoriteItemDB(user_id=user_id, **item.dict()))
         db.commit()
-    return get_favorites(db)
+    return get_favorites(user_id, db)
 
 @app.delete("/favorites/{product_id}", response_model=List[FavoriteItem])
-def delete_favorite(product_id: int, db: Session = Depends(get_db)) -> List[FavoriteItem]:
-    db.execute(delete(FavoriteItemDB).where(FavoriteItemDB.user_id == USER_ID, FavoriteItemDB.id == product_id))
+def delete_favorite(product_id: int, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[FavoriteItem]:
+    db.execute(delete(FavoriteItemDB).where(FavoriteItemDB.user_id == user_id, FavoriteItemDB.id == product_id))
     db.commit()
-    return get_favorites(db)
+    return get_favorites(user_id, db)
 
 @app.get("/profile", response_model=Profile)
-def get_profile(db: Session = Depends(get_db)) -> Profile:
-    profile = db.get(ProfileDB, USER_ID)
+def get_profile(user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> Profile:
+    profile = db.get(ProfileDB, user_id)
     if not profile:
         raise HTTPException(status_code=404, detail="Perfil no encontrado")
     return profile
 
 @app.put("/profile", response_model=Profile)
-def update_profile(profile: Profile, db: Session = Depends(get_db)) -> Profile:
-    existing = db.get(ProfileDB, USER_ID)
+def update_profile(profile: Profile, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> Profile:
+    existing = db.get(ProfileDB, user_id)
     if existing:
         existing.nombre = profile.nombre
         existing.email = profile.email
@@ -1089,42 +1122,42 @@ def update_profile(profile: Profile, db: Session = Depends(get_db)) -> Profile:
         existing.fechaNacimiento = profile.fechaNacimiento
         existing.genero = profile.genero
     else:
-        db.add(ProfileDB(user_id=USER_ID, **profile.dict()))
+        db.add(ProfileDB(user_id=user_id, **profile.dict()))
     db.commit()
     return profile
 
 @app.get("/addresses", response_model=List[Address])
-def get_addresses(db: Session = Depends(get_db)) -> List[Address]:
-    return db.scalars(select(AddressDB).where(AddressDB.user_id == USER_ID).order_by(AddressDB.id)).all()
+def get_addresses(user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[Address]:
+    return db.scalars(select(AddressDB).where(AddressDB.user_id == user_id).order_by(AddressDB.id)).all()
 
 @app.post("/addresses", response_model=List[Address])
-def create_address(address: Address, db: Session = Depends(get_db)) -> List[Address]:
+def create_address(address: Address, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[Address]:
     existing = db.scalars(
-        select(AddressDB).where(AddressDB.user_id == USER_ID, AddressDB.id == address.id)
+        select(AddressDB).where(AddressDB.user_id == user_id, AddressDB.id == address.id)
     ).first()
     if existing:
         raise HTTPException(status_code=400, detail="La dirección ya existe")
     
     if address.principal:
         db.execute(
-            update(AddressDB).where(AddressDB.user_id == USER_ID).values(principal=False)
+            update(AddressDB).where(AddressDB.user_id == user_id).values(principal=False)
         )
         
-    db.add(AddressDB(user_id=USER_ID, **address.dict()))
+    db.add(AddressDB(user_id=user_id, **address.dict()))
     db.commit()
-    return get_addresses(db)
+    return get_addresses(user_id, db)
 
 @app.put("/addresses/{address_id}", response_model=Address)
-def update_address(address_id: int, address: Address, db: Session = Depends(get_db)) -> Address:
+def update_address(address_id: int, address: Address, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> Address:
     existing = db.scalars(
-        select(AddressDB).where(AddressDB.user_id == USER_ID, AddressDB.id == address_id)
+        select(AddressDB).where(AddressDB.user_id == user_id, AddressDB.id == address_id)
     ).first()
     if not existing:
         raise HTTPException(status_code=404, detail="Dirección no encontrada")
         
     if address.principal and not existing.principal:
         db.execute(
-            update(AddressDB).where(AddressDB.user_id == USER_ID).values(principal=False)
+            update(AddressDB).where(AddressDB.user_id == user_id).values(principal=False)
         )
         
     existing.nombre = address.nombre
@@ -1136,43 +1169,43 @@ def update_address(address_id: int, address: Address, db: Session = Depends(get_
     return address
 
 @app.delete("/addresses/{address_id}", response_model=List[Address])
-def delete_address(address_id: int, db: Session = Depends(get_db)) -> List[Address]:
-    db.execute(delete(AddressDB).where(AddressDB.user_id == USER_ID, AddressDB.id == address_id))
+def delete_address(address_id: int, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[Address]:
+    db.execute(delete(AddressDB).where(AddressDB.user_id == user_id, AddressDB.id == address_id))
     db.commit()
-    return get_addresses(db)
+    return get_addresses(user_id, db)
 
 @app.get("/payments", response_model=List[PaymentMethod])
-def get_payments(db: Session = Depends(get_db)) -> List[PaymentMethod]:
-    return db.scalars(select(PaymentMethodDB).where(PaymentMethodDB.user_id == USER_ID).order_by(PaymentMethodDB.id)).all()
+def get_payments(user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[PaymentMethod]:
+    return db.scalars(select(PaymentMethodDB).where(PaymentMethodDB.user_id == user_id).order_by(PaymentMethodDB.id)).all()
 
 @app.post("/payments", response_model=List[PaymentMethod])
-def create_payment(payment: PaymentMethod, db: Session = Depends(get_db)) -> List[PaymentMethod]:
+def create_payment(payment: PaymentMethod, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[PaymentMethod]:
     existing = db.scalars(
-        select(PaymentMethodDB).where(PaymentMethodDB.user_id == USER_ID, PaymentMethodDB.id == payment.id)
+        select(PaymentMethodDB).where(PaymentMethodDB.user_id == user_id, PaymentMethodDB.id == payment.id)
     ).first()
     if existing:
         raise HTTPException(status_code=400, detail="El método de pago ya existe")
         
     if payment.principal:
         db.execute(
-            update(PaymentMethodDB).where(PaymentMethodDB.user_id == USER_ID).values(principal=False)
+            update(PaymentMethodDB).where(PaymentMethodDB.user_id == user_id).values(principal=False)
         )
         
-    db.add(PaymentMethodDB(user_id=USER_ID, **payment.dict()))
+    db.add(PaymentMethodDB(user_id=user_id, **payment.dict()))
     db.commit()
-    return get_payments(db)
+    return get_payments(user_id, db)
 
 @app.put("/payments/{payment_id}", response_model=PaymentMethod)
-def update_payment(payment_id: int, payment: PaymentMethod, db: Session = Depends(get_db)) -> PaymentMethod:
+def update_payment(payment_id: int, payment: PaymentMethod, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> PaymentMethod:
     existing = db.scalars(
-        select(PaymentMethodDB).where(PaymentMethodDB.user_id == USER_ID, PaymentMethodDB.id == payment_id)
+        select(PaymentMethodDB).where(PaymentMethodDB.user_id == user_id, PaymentMethodDB.id == payment_id)
     ).first()
     if not existing:
         raise HTTPException(status_code=404, detail="Método de pago no encontrado")
         
     if payment.principal and not existing.principal:
         db.execute(
-            update(PaymentMethodDB).where(PaymentMethodDB.user_id == USER_ID).values(principal=False)
+            update(PaymentMethodDB).where(PaymentMethodDB.user_id == user_id).values(principal=False)
         )
         
     existing.tipo = payment.tipo
@@ -1184,25 +1217,25 @@ def update_payment(payment_id: int, payment: PaymentMethod, db: Session = Depend
     return payment
 
 @app.delete("/payments/{payment_id}", response_model=List[PaymentMethod])
-def delete_payment(payment_id: int, db: Session = Depends(get_db)) -> List[PaymentMethod]:
-    db.execute(delete(PaymentMethodDB).where(PaymentMethodDB.user_id == USER_ID, PaymentMethodDB.id == payment_id))
+def delete_payment(payment_id: int, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[PaymentMethod]:
+    db.execute(delete(PaymentMethodDB).where(PaymentMethodDB.user_id == user_id, PaymentMethodDB.id == payment_id))
     db.commit()
-    return get_payments(db)
+    return get_payments(user_id, db)
 
 @app.get("/orders", response_model=List[Order])
-def get_orders(db: Session = Depends(get_db)) -> List[Order]:
-    return db.scalars(select(OrderDB).where(OrderDB.user_id == USER_ID).order_by(OrderDB.id)).all()
+def get_orders(user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> List[Order]:
+    return db.scalars(select(OrderDB).where(OrderDB.user_id == user_id).order_by(OrderDB.id)).all()
 
 @app.post("/orders", response_model=Order)
-def create_order(payload: OrderCreate, db: Session = Depends(get_db)) -> Order:
+def create_order(payload: OrderCreate, user_id: int = Depends(get_current_user_id_header), db: Session = Depends(get_db)) -> Order:
     if not payload.cart:
         raise HTTPException(status_code=400, detail="El carrito está vacío")
 
     address = db.scalars(
-        select(AddressDB).where(AddressDB.user_id == USER_ID, AddressDB.id == payload.address_id)
+        select(AddressDB).where(AddressDB.user_id == user_id, AddressDB.id == payload.address_id)
     ).first()
     payment = db.scalars(
-        select(PaymentMethodDB).where(PaymentMethodDB.user_id == USER_ID, PaymentMethodDB.id == payload.payment_id)
+        select(PaymentMethodDB).where(PaymentMethodDB.user_id == user_id, PaymentMethodDB.id == payload.payment_id)
     ).first()
     if not address:
         raise HTTPException(status_code=404, detail="Dirección no encontrada")
@@ -1213,7 +1246,7 @@ def create_order(payload: OrderCreate, db: Session = Depends(get_db)) -> Order:
     order_id = f"PED-{datetime.utcnow().year}-{str(uuid4()).upper()[:8]}"
     order_db = OrderDB(
         id=order_id,
-        user_id=USER_ID,
+        user_id=user_id,
         fecha=datetime.utcnow().strftime("%d %b %Y"),
         estado="Pendiente",
         total=total,
@@ -1224,10 +1257,10 @@ def create_order(payload: OrderCreate, db: Session = Depends(get_db)) -> Order:
     for item in payload.cart:
         db.add(OrderProductDB(order_id=order_db.id, **item.dict()))
 
-    db.execute(delete(CartItemDB).where(CartItemDB.user_id == USER_ID))
+    db.execute(delete(CartItemDB).where(CartItemDB.user_id == user_id))
 
     if payload.profile:
-        existing_profile = db.get(ProfileDB, USER_ID)
+        existing_profile = db.get(ProfileDB, user_id)
         if existing_profile:
             existing_profile.nombre = payload.profile.nombre
             existing_profile.email = payload.profile.email
@@ -1235,7 +1268,7 @@ def create_order(payload: OrderCreate, db: Session = Depends(get_db)) -> Order:
             existing_profile.fechaNacimiento = payload.profile.fechaNacimiento
             existing_profile.genero = payload.profile.genero
         else:
-            db.add(ProfileDB(user_id=USER_ID, **payload.profile.dict()))
+            db.add(ProfileDB(user_id=user_id, **payload.profile.dict()))
 
     db.commit()
     db.refresh(order_db)
