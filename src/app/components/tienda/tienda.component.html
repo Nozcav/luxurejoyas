@@ -5,16 +5,19 @@
   </div>
   
   <div class="tienda-layout">
-    <aside class="filtros-sidebar">
+    <aside class="filtros-sidebar" [class.open]="isSidebarOpen">
       <div class="sidebar-header">
         <h3><svg class="icon-lucide" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/></svg> Filtros</h3>
-        @if (hayFiltrosActivos) {
-          <button class="btn-limpiar" (click)="limpiarFiltros()">
-            Limpiar todo
-          </button>
-        }
+        <div class="sidebar-controls">
+          @if (hayFiltrosActivos) {
+            <button class="btn-limpiar" (click)="limpiarFiltros()">
+              Limpiar todo
+            </button>
+          }
+          <button class="btn-cerrar-filtros" (click)="toggleSidebar()">Cerrar</button>
+        </div>
       </div>
-      
+
       <div class="filtro-seccion">
         <h4>Categoría</h4>
         <div class="filtro-opciones">
@@ -56,6 +59,33 @@
               {{ tipo }}
             </button>
           }
+        </div>
+      </div>
+
+      <div class="filtro-seccion">
+        <h4>Ofertas</h4>
+        <div class="filtro-opciones">
+          <button class="filtro-opcion" [class.active]="mostrarSoloOfertas" (click)="toggleMostrarOfertas()">
+            Mostrar solo ofertas
+          </button>
+        </div>
+      </div>
+
+      <div class="filtro-seccion">
+        <h4>Bestsellers</h4>
+        <div class="filtro-opciones">
+          <button class="filtro-opcion" [class.active]="mostrarSoloBestsellers" (click)="toggleMostrarBestsellers()">
+            Mostrar solo bestsellers
+          </button>
+        </div>
+      </div>
+
+      <div class="filtro-seccion">
+        <h4>Nuevas Llegadas</h4>
+        <div class="filtro-opciones">
+          <button class="filtro-opcion" [class.active]="mostrarSoloNuevos" (click)="toggleMostrarNuevos()">
+            Mostrar solo nuevas llegadas
+          </button>
         </div>
       </div>
     </aside>
@@ -111,10 +141,14 @@
       
       @if (productosFiltrados.length === 0) {
         <div class="no-resultados">
+          <button class="btn-filtros-movil" (click)="toggleSidebar()">Filtros</button>
           <h3><svg class="icon-lucide" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/></svg> No hay productos con estos filtros</h3>
           <p>Intenta con otras opciones o <button class="btn-link" (click)="limpiarFiltros()">limpia los filtros</button></p>
         </div>
       }
     </main>
+    @if (isSidebarOpen) {
+      <div class="filtros-overlay" (click)="toggleSidebar()"></div>
+    }
   </div>
 </div>

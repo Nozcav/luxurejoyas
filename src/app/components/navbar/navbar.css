@@ -7,7 +7,7 @@
   width: 100%;
   position: sticky;
   top: 0;
-  z-index: 1000;
+  z-index: 1300;
   background: var(--color-blanco);
   border-bottom: 1px solid var(--color-borde);
 }
@@ -28,6 +28,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 40px;
+  flex-wrap: nowrap;
 }
 
 /* Logo - Elegante y minimalista */
@@ -69,6 +70,41 @@
   max-width: 500px;
 }
 
+/* Responsive: asegurar que el buscador no desaparezca en pantallas pequeñas */
+@media (max-width: 768px) {
+  .navbar {
+    padding: 12px 16px;
+  }
+  .fila-superior {
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+  .logo {
+    min-width: auto;
+    order: 1;
+  }
+  .buscador-container {
+    order: 2;
+    width: 100%;
+    max-width: none;
+  }
+  .iconos-derecha {
+    order: 3;
+    width: 100%;
+    justify-content: flex-end;
+    padding-right: 0;
+  }
+  .buscador-input-wrapper {
+    padding: 8px 12px;
+  }
+  .buscador-btn {
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+  .texto-logo { display: none; }
+}
+
 .buscador-form {
   width: 100%;
 }
@@ -76,11 +112,16 @@
 .buscador-input-wrapper {
   display: flex;
   align-items: center;
+  gap: 8px;
   background-color: var(--color-fondo-secundario);
   border-radius: 2px;
   padding: 8px 16px;
   border: 1px solid transparent;
   transition: all 0.3s ease;
+
+  /* Evita que input/botón se “rompan” en móviles */
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .buscador-input-wrapper:focus-within {
@@ -97,6 +138,7 @@
 
 .buscador-input {
   flex: 1;
+  min-width: 0;
   border: none;
   background: transparent;
   font-size: 14px;
@@ -174,15 +216,21 @@
 .buscador-input {
   flex: 1;
   min-width: 0;
-  padding: 10px 5px;
+
+  /* Evita que el placeholder se “coma” por overflow/text-overflow */
+  padding: 0;
+
   border: none;
   background: transparent;
   color: #000000;
+
   font-size: 15px;
   outline: none;
+
+  /* Mantiene una sola línea pero con espacio real para el texto */
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .buscador-input::placeholder {
@@ -199,6 +247,10 @@
   cursor: pointer;
   transition: all 0.3s;
   font-size: 14px;
+
+  /* Mantener botón como parte del bloque visual */
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .buscador-btn:hover {
@@ -216,7 +268,7 @@
   border-radius: 12px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
   margin-top: 10px;
-  z-index: 1000;
+  z-index: 1400;
   overflow: hidden;
   animation: slideDown 0.2s ease;
 }
@@ -1069,6 +1121,11 @@
     padding: 16px 20px;
   }
 
+  /* Para pantallas tablet/desktop estrecho: reduce texto y deja espacio al buscador */
+  .icon-button .icon-label {
+    display: none;
+  }
+
   .fila-superior {
     gap: 20px;
   }
@@ -1082,7 +1139,17 @@
   }
 
   .buscador-container {
-    max-width: 350px;
+    /* Reduce proporcionalmente para no competir con iconos */
+    max-width: 420px;
+    width: 100%;
+  }
+
+  .buscador-input-wrapper {
+    padding: 8px 12px;
+  }
+
+  .buscador-btn {
+    padding: 8px 16px;
   }
 
   .iconos-derecha {
@@ -1144,6 +1211,14 @@
     padding: 12px 16px;
   }
 
+  /* En celular se ven demasiado grandes: ocultar secciones (ref: objetivo del usuario) */
+  .productos-section,
+  .categorias-section,
+  .ofertas-section {
+    display: none !important;
+  }
+
+  /* 1ra fila: logo (izq) + iconos (der). 2da fila: buscador 100%. */
   .fila-superior {
     flex-wrap: wrap;
     gap: 12px;
@@ -1152,7 +1227,7 @@
   .logo {
     min-width: auto;
     order: 1;
-    flex: 1;
+    flex: 1 1 auto;
   }
 
   .texto-logo {
@@ -1160,17 +1235,20 @@
     letter-spacing: 1px;
   }
 
-  .buscador-container {
-    order: 3;
-    flex: 1;
-    width: 100%;
-    max-width: none;
-  }
-
   .iconos-derecha {
     order: 2;
-    flex: 0;
+    flex: 0 0 auto;
     gap: 4px;
+    min-width: 100px;
+    justify-content: flex-end;
+  }
+
+  .buscador-container {
+    order: 3;
+    width: 100%;
+    flex: 0 0 100%;
+    max-width: none;
+    margin-top: 8px;
   }
 
   .icon-button {
@@ -1180,6 +1258,29 @@
 
   .icon-button .icon-label {
     display: none;
+  }
+
+  /* Compactar sin romper layout input+botón como un solo bloque */
+  .buscador-input-wrapper {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .buscador-input {
+    font-size: 12px;
+    padding: 0;
+    line-height: 1.2;
+  }
+
+  .buscador-btn {
+    padding: 6px 14px;
+    font-size: 12px;
+    border-radius: 16px;
+  }
+
+  .buscador-btn:hover {
+    background: #333333;
+    transform: none;
   }
 
   .subtitulos {
@@ -1284,9 +1385,30 @@
     padding: 10px 12px;
   }
 
+  /* Aún más compacto en pantallas muy pequeñas */
+  .productos-section,
+  .categorias-section {
+    display: none !important;
+  }
+
   .logo {
     order: 1;
     flex: 0 1 auto;
+  }
+
+  /* Ajustes ultra compactos solo para que el buscador no se vea grande */
+  .buscador-input-wrapper {
+    padding: 6px 8px;
+  }
+
+  .buscador-input {
+    font-size: 11px;
+  }
+
+  .buscador-btn {
+    padding: 6px 12px;
+    font-size: 11px;
+    border-radius: 14px;
   }
 
   .icono-moneda {

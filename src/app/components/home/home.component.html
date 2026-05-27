@@ -5,7 +5,7 @@
       <div class="contenido-slide">
         <h2>Hasta 50% de Descuento</h2>
         <p>En toda la colección de anillos de oro</p>
-        <button class="btn-promo" routerLink="/tienda">Ver Oferta</button>
+        <button class="btn-promo" routerLink="/tienda" [queryParams]="{ofertas: true}">Ver Oferta</button>
       </div>
     </div>
     
@@ -14,7 +14,7 @@
       <div class="contenido-slide">
         <h2>Lo Más Vendido</h2>
         <p>Collares que enamoran - ¡Lleva el tuyo!</p>
-        <button class="btn-promo" routerLink="/tienda">Ver Bestsellers</button>
+        <button class="btn-promo" routerLink="/tienda" [queryParams]="{bestsellers: true}">Ver Bestsellers</button>
       </div>
     </div>
     
@@ -23,7 +23,7 @@
       <div class="contenido-slide">
         <h2>Nuevas Llegadas</h2>
         <p>Pulseras exclusivas de temporada</p>
-        <button class="btn-promo" routerLink="/tienda">Descubrir</button>
+        <button class="btn-promo" routerLink="/tienda" [queryParams]="{nuevos: true}">Descubrir</button>
       </div>
     </div>
     
@@ -88,7 +88,7 @@
 
 <section class="ofertas-section">
   <h2 class="ofertas-titulo">Ofertas Especiales por Temporada</h2>
-  <button class="ofertas-boton" routerLink="/tienda">Ver Ofertas</button>
+  <button class="ofertas-boton" routerLink="/tienda" [queryParams]="{ofertas: true}">Ver Ofertas</button>
 </section>
 
 <section class="productos-section">

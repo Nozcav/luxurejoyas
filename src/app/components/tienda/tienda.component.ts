@@ -15,6 +15,10 @@ import { NotificationService } from '../../services/notification.service';
 export class TiendaComponent implements OnInit {
   productos: any[] = [];
   busquedaQuery = '';
+  mostrarSoloOfertas = false;
+  mostrarSoloBestsellers = false;
+  mostrarSoloNuevos = false;
+  isSidebarOpen = false;
 
   categorias = ['Todos', 'Anillos', 'Collares', 'Pulseras', 'Aretes', 'Relojes', 'Dijes', 'Charms', 'Sets'];
   categoriaSeleccionada = 'Todos';
@@ -55,10 +59,49 @@ export class TiendaComponent implements OnInit {
       if (busqueda) {
         this.busquedaQuery = busqueda;
       }
+      const ofertasParam = queryParams['ofertas'];
+      if (ofertasParam === 'true' || ofertasParam === true) {
+        this.mostrarSoloOfertas = true;
+        // Reset other filters when viewing only offers
+        this.categoriaSeleccionada = 'Todos';
+        this.materialSeleccionado = 'Todos';
+        this.tipoSeleccionado = 'Todos';
+        this.rangoPrecioSeleccionado = this.rangosPrecio[0];
+      } else {
+        this.mostrarSoloOfertas = false;
+      }
+      const bestsellersParam = queryParams['bestsellers'];
+      if (bestsellersParam === 'true' || bestsellersParam === true) {
+        this.mostrarSoloBestsellers = true;
+        this.categoriaSeleccionada = 'Todos';
+        this.materialSeleccionado = 'Todos';
+        this.tipoSeleccionado = 'Todos';
+        this.rangoPrecioSeleccionado = this.rangosPrecio[0];
+      } else {
+        this.mostrarSoloBestsellers = false;
+      }
+
+      const nuevosParam = queryParams['nuevos'];
+      if (nuevosParam === 'true' || nuevosParam === true) {
+        this.mostrarSoloNuevos = true;
+        this.categoriaSeleccionada = 'Todos';
+        this.materialSeleccionado = 'Todos';
+        this.tipoSeleccionado = 'Todos';
+        this.rangoPrecioSeleccionado = this.rangosPrecio[0];
+      } else {
+        this.mostrarSoloNuevos = false;
+      }
     });
 
     // Load products from ProductService
     this.productos = this.productService.getProductos();
+
+    // Close sidebar on small screens by default
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      this.isSidebarOpen = false;
+    } else {
+      this.isSidebarOpen = true;
+    }
   }
 
   get productosFiltrados() {
@@ -73,8 +116,11 @@ export class TiendaComponent implements OnInit {
       const matchesPrecio = p.precio >= this.rangoPrecioSeleccionado.min && 
                            (this.rangoPrecioSeleccionado.max === Infinity || p.precio <= this.rangoPrecioSeleccionado.max);
       const matchesTipo = this.tipoSeleccionado === 'Todos' || p.tipo === this.tipoSeleccionado;
-      
-      return matchesBusqueda && matchesCategoria && matchesMaterial && matchesPrecio && matchesTipo;
+      const matchesOferta = !this.mostrarSoloOfertas || !!p.precioAnterior;
+      const matchesBestseller = !this.mostrarSoloBestsellers || (p.badge && p.badge.toLowerCase().includes('vend'));
+      const matchesNuevo = !this.mostrarSoloNuevos || (p.badge && p.badge.toLowerCase().includes('nuevo'));
+
+      return matchesBusqueda && matchesCategoria && matchesMaterial && matchesPrecio && matchesTipo && matchesOferta && matchesBestseller && matchesNuevo;
     });
   }
 
@@ -94,6 +140,55 @@ export class TiendaComponent implements OnInit {
     this.tipoSeleccionado = tipo;
   }
 
+  toggleMostrarOfertas(): void {
+    this.mostrarSoloOfertas = !this.mostrarSoloOfertas;
+    if (this.mostrarSoloOfertas) {
+      this.categoriaSeleccionada = 'Todos';
+      this.materialSeleccionado = 'Todos';
+      this.tipoSeleccionado = 'Todos';
+      this.rangoPrecioSeleccionado = this.rangosPrecio[0];
+    }
+  }
+
+  toggleMostrarBestsellers(): void {
+    this.mostrarSoloBestsellers = !this.mostrarSoloBestsellers;
+    if (this.mostrarSoloBestsellers) {
+      this.categoriaSeleccionada = 'Todos';
+      this.materialSeleccionado = 'Todos';
+      this.tipoSeleccionado = 'Todos';
+      this.rangoPrecioSeleccionado = this.rangosPrecio[0];
+    }
+  }
+
+  toggleMostrarNuevos(): void {
+    this.mostrarSoloNuevos = !this.mostrarSoloNuevos;
+    if (this.mostrarSoloNuevos) {
+      this.categoriaSeleccionada = 'Todos';
+      this.materialSeleccionado = 'Todos';
+      this.tipoSeleccionado = 'Todos';
+      this.rangoPrecioSeleccionado = this.rangosPrecio[0];
+    }
+  }
+
+  toggleSidebar(): void {
+    this.isSidebarOpen = !this.isSidebarOpen;
+    try {
+      if (this.isSidebarOpen) {
+        document.body.style.overflow = 'hidden';
+      } else {
+        document.body.style.overflow = '';
+      }
+    } catch (e) {
+      // ignore (server-side rendering or no document)
+    }
+  }
+
+  ngOnDestroy(): void {
+    try {
+      document.body.style.overflow = '';
+    } catch (e) {}
+  }
+
   seleccionarOrden(event: Event) {
     const select = event.target as HTMLSelectElement;
     const orden = select.value;
@@ -110,11 +205,14 @@ export class TiendaComponent implements OnInit {
   }
 
   get hayFiltrosActivos(): boolean {
-    return this.categoriaSeleccionada !== 'Todos' ||
-           this.materialSeleccionado !== 'Todos' ||
-           this.tipoSeleccionado !== 'Todos' ||
-           this.rangoPrecioSeleccionado.label !== 'Todos' ||
-           !!this.busquedaQuery;
+      return this.categoriaSeleccionada !== 'Todos' ||
+        this.materialSeleccionado !== 'Todos' ||
+        this.tipoSeleccionado !== 'Todos' ||
+        this.rangoPrecioSeleccionado.label !== 'Todos' ||
+        !!this.busquedaQuery ||
+        this.mostrarSoloOfertas ||
+        this.mostrarSoloBestsellers ||
+        this.mostrarSoloNuevos;
   }
 
   limpiarFiltros(): void {
@@ -123,6 +221,9 @@ export class TiendaComponent implements OnInit {
     this.tipoSeleccionado = 'Todos';
     this.rangoPrecioSeleccionado = this.rangosPrecio[0];
     this.busquedaQuery = '';
+    this.mostrarSoloOfertas = false;
+    this.mostrarSoloBestsellers = false;
+    this.mostrarSoloNuevos = false;
   }
 
   addToCart(producto: any, event: Event): void {
